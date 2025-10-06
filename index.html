@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Three.js Platform and Grid</title>
+    <style>
+    body {
+        margin: 0;
+        overflow: hidden;
+    }
+    canvas { display: block; }
+    
+    /* --- ADD ALL OF THIS NEW CSS --- */
+
+    #ui-container {
+    position: absolute;
+    bottom: 30px;
+    right: 30px; /* This pins it to the right */
+    background-color: rgba(0, 0, 0, 0.5);
+    color: white;
+    padding: 10px 20px;
+    border-radius: 10px;
+    font-family: sans-serif;
+    display: flex;
+    align-items: center;
+}
+
+    #power-slider {
+        width: 200px; /* Make the slider wider */
+    }
+
+    /* Add all of this to your <style> tag in index.html */
+
+/* Main scorecard container */
+#scorecard {
+    position: absolute;
+    bottom: 30px;
+    left: 30px;
+    background-color: rgba(0, 0, 0, 0.6);
+    color: white;
+    font-family: sans-serif;
+    border-radius: 5px;
+    border: 2px solid #555;
+    padding: 15px;
+    min-height: 120px; /* Ensure enough height for all content */
+}
+
+/* Frame columns container */
+.frames-container {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 10px; /* Space between frames and total */
+}
+
+/* Individual frame column */
+.frame-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 45px;
+    padding: 4px;
+    border: 1px solid #555;
+    border-radius: 2px;
+    min-height: 65px;
+}
+
+/* Frame total styling */
+.frame-total {
+    font-size: 13px;
+    font-weight: bold;
+    margin-bottom: 4px;
+    color: #FFD700; /* Gold color for totals */
+    text-align: center;
+    line-height: 1.1;
+}
+
+/* Throws container */
+.throws {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 3px;
+    align-items: center;
+}
+
+/* Individual throw styling */
+.throw {
+    font-size: 11px;
+    font-weight: bold;
+    padding: 2px 4px;
+    background-color: rgba(255, 255, 255, 0.1);
+    border-radius: 2px;
+    min-width: 20px;
+    text-align: center;
+    line-height: 1.1;
+}
+
+/* Total row styling */
+.total-row {
+    display: flex;
+    justify-content: space-between;
+    padding-top: 10px;
+    border-top: 1px solid #555;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+/* Legacy frame styling (if still used) */
+.frame {
+    min-width: 120px;
+    text-align: center;
+    border-right: 1px solid #555;
+}
+
+.frame-header {
+    font-size: 16px;
+    padding: 10px;
+    font-weight: bold;
+    border-bottom: 1px solid #555;
+}
+
+</style>
+</head>
+<body>
+<div id="ui-container">
+    <label for="power-slider">Power</label>
+    <input type="range" id="power-slider" min="10" max="100" value="50">
+</div>
+
+<!-- Throw indicator (top-left) -->
+<div id="throw-indicator" style="position:absolute; top:30px; left:30px; background: rgba(255,255,255,0.9); color: #222; padding:6px 10px; border-radius:6px; font-family:sans-serif; font-weight:bold;">Frame: - | Throw: -</div>
+
+<!-- Rules text (below frame indicator) -->
+<div id="rules-text" style="position:absolute; top:70px; left:30px; background: rgba(0,0,0,0.7); color: white; padding:8px 12px; border-radius:6px; font-family:sans-serif; font-size:13px; max-width:300px; line-height:1.4;">
+    <div style="font-weight:bold; margin-bottom:4px; color: #FFD700;">Controls:</div>
+    <div>• Left/Right Arrow Keys - Move ball</div>
+    <div>• Spacebar - Throw ball</div>
+    <div>• Mouse - Look around</div>
+    <div style="color: #ff4444; font-weight:bold; margin-top:8px; font-size:12px;">⚠️ Wait for previous score to update before throwing!</div>
+</div>
+
+<!-- End game overlay -->
+<div id="end-game-overlay" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); color: white; display: none; justify-content: center; align-items: center; flex-direction: column; font-family: sans-serif; z-index: 1000;">
+    <div style="text-align: center;">
+        <h1 style="font-size: 4em; margin: 0; color: #FFD700; text-shadow: 2px 2px 4px rgba(0,0,0,0.8);">GAME OVER</h1>
+        <h2 style="font-size: 3em; margin: 20px 0; color: white; text-shadow: 2px 2px 4px rgba(0,0,0,0.8);">Final Score: <span id="final-score">0</span></h2>
+        <p style="font-size: 1.5em; margin: 30px 0; color: #ccc;">Refresh to play again</p>
+    </div>
+</div>
+
+
+<!-- Bottom-left quick frame table for storing standing pins totals -->
+<div id="frame-table" style="position:absolute; bottom:20px; left:20px; background: rgba(0,0,0,0.7); color: white; padding: 8px; border-radius:6px; font-family: sans-serif; font-size:10px; min-width: 520px;">
+    <div style="font-weight:bold; text-align:center; margin-bottom:4px; font-size:11px;">Frame Results</div>
+    <div id="frames-grid" style="display:grid; grid-template-columns: repeat(10, 50px); gap:4px; align-items:start; min-height: 80px;">
+        <!-- Each frame column: top = frame total, middle = throw1, bottom = throw2 -->
+        <div class="frame-col" data-frame="1" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="1">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="1">T1</div>
+                <div class="throw throw-2" data-frame="1">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="2" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="2">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="2">T1</div>
+                <div class="throw throw-2" data-frame="2">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="3" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="3">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="3">T1</div>
+                <div class="throw throw-2" data-frame="3">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="4" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="4">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="4">T1</div>
+                <div class="throw throw-2" data-frame="4">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="5" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="5">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="5">T1</div>
+                <div class="throw throw-2" data-frame="5">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="6" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="6">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="6">T1</div>
+                <div class="throw throw-2" data-frame="6">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="7" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="7">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="7">T1</div>
+                <div class="throw throw-2" data-frame="7">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="8" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="8">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="8">T1</div>
+                <div class="throw throw-2" data-frame="8">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="9" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="9">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="9">T1</div>
+                <div class="throw throw-2" data-frame="9">T2</div>
+            </div>
+        </div>
+        <div class="frame-col" data-frame="10" style="display:flex; flex-direction:column; align-items:center;">
+            <div class="frame-total" data-frame="10">-</div>
+            <div class="throws" style="flex-direction:column; gap:2px; margin-top:4px;">
+                <div class="throw throw-1" data-frame="10">T1</div>
+                <div class="throw throw-2" data-frame="10">T2</div>
+                <div class="throw throw-3" data-frame="10" style="display:none;">T3</div>
+            </div>
+        </div>
+    </div>
+    <div style="margin-top:8px; display:flex; justify-content:space-between;">
+        <div style="font-weight:bold;">Total</div>
+        <div id="frames-total">0</div>
+    </div>
+</div>
+
+
+</div>
+    
+    <script type="importmap">
+    {
+        "imports": {
+            "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/",
+            "cannon-es": "https://unpkg.com/cannon-es@0.20.0/dist/cannon-es.js" }
+    }
+    </script>
+    <script type="module" src="main.js"></script>
+</body>
+</html>
